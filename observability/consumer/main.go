@@ -27,6 +27,7 @@ type config struct {
 	smtpFrom        string
 	smtpTo          []string
 	smtpTimeout     time.Duration
+	maxFutureSkew   time.Duration
 	pollInterval    time.Duration
 	overlap         time.Duration
 	pageSize        int
@@ -65,6 +66,7 @@ func loadConfig() (config, error) {
 		smtpFrom:        strings.TrimSpace(os.Getenv("SMTP_FROM")),
 		smtpTo:          splitList(os.Getenv("SMTP_TO")),
 		smtpTimeout:     10 * time.Second,
+		maxFutureSkew:   2 * time.Minute,
 		pollInterval:    3 * time.Second,
 		overlap:         10 * time.Second,
 		pageSize:        100,
@@ -85,6 +87,9 @@ func loadConfig() (config, error) {
 		return cfg, err
 	}
 	if cfg.smtpTimeout, err = durationEnv("SMTP_TIMEOUT", cfg.smtpTimeout); err != nil {
+		return cfg, err
+	}
+	if cfg.maxFutureSkew, err = durationEnv("MAX_FUTURE_SKEW", cfg.maxFutureSkew); err != nil {
 		return cfg, err
 	}
 	if cfg.pageSize, err = intEnv("PAGE_SIZE", cfg.pageSize); err != nil {
@@ -145,8 +150,8 @@ func run(ctx context.Context, cfg config) error {
 		seen:      make(map[string]time.Time),
 	}
 
-	log.Printf("consumer: polling %s/%s every %s (overlap %s), notifying %s levels=%s",
-		cfg.openSearchURL, cfg.openSearchIndex, cfg.pollInterval, cfg.overlap,
+	log.Printf("consumer: polling %s/%s every %s (overlap %s, max future skew %s), notifying %s levels=%s",
+		cfg.openSearchURL, cfg.openSearchIndex, cfg.pollInterval, cfg.overlap, cfg.maxFutureSkew,
 		sink.Name(), strings.Join(cfg.notifyLevels, ","))
 
 	ticker := time.NewTicker(cfg.pollInterval)
@@ -183,10 +188,11 @@ func newNotifier(cfg config, client *http.Client) (notifier, error) {
 
 func poll(ctx context.Context, client *http.Client, cfg config, state *consumerState, sink notifier) error {
 	lower := state.watermark.Add(-cfg.overlap)
+	upper := time.Now().UTC().Add(cfg.maxFutureSkew)
 	var searchAfter []any
 
 	for {
-		hits, err := searchLogs(ctx, client, cfg, lower, searchAfter)
+		hits, err := searchLogs(ctx, client, cfg, lower, upper, searchAfter)
 		if err != nil {
 			return err
 		}

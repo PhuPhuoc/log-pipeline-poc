@@ -37,7 +37,7 @@ type searchResponse struct {
 	} `json:"hits"`
 }
 
-func searchLogs(ctx context.Context, client *http.Client, cfg config, lower time.Time, searchAfter []any) ([]searchHit, error) {
+func searchLogs(ctx context.Context, client *http.Client, cfg config, lower, upper time.Time, searchAfter []any) ([]searchHit, error) {
 	query := map[string]any{
 		"size": cfg.pageSize,
 		"sort": []any{
@@ -49,7 +49,10 @@ func searchLogs(ctx context.Context, client *http.Client, cfg config, lower time
 				"filter": []any{
 					map[string]any{
 						"range": map[string]any{
-							"@timestamp": map[string]any{"gte": lower.UTC().Format(time.RFC3339Nano)},
+							"@timestamp": map[string]any{
+								"gte": lower.UTC().Format(time.RFC3339Nano),
+								"lte": upper.UTC().Format(time.RFC3339Nano),
+							},
 						},
 					},
 					map[string]any{
