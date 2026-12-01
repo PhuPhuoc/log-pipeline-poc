@@ -57,7 +57,7 @@ func loadConfig() (config, error) {
 		openSearchURL:   stringEnv("OPENSEARCH_URL", "http://opensearch:9200"),
 		openSearchIndex: stringEnv("OPENSEARCH_INDEX", "app-logs-*"),
 		notifyChannel:   strings.ToLower(strings.TrimSpace(stringEnv("NOTIFY_CHANNEL", "ntfy"))),
-		ntfyURL:         stringEnv("NTFY_URL", "https://ntfy.sh/obs-tool-ter-lmchau0911"),
+		ntfyURL:         strings.TrimSpace(os.Getenv("NTFY_URL")),
 		smtpHost:        strings.TrimSpace(os.Getenv("SMTP_HOST")),
 		smtpPort:        587,
 		smtpUsername:    os.Getenv("SMTP_USERNAME"),

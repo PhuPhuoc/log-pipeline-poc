@@ -8,6 +8,7 @@
 #
 # The Go consumer polls app-logs-* and publishes to the configured channel.
 # NOTIFY_CHANNEL: ntfy (default) or email
+# NTFY_URL: full topic URL, e.g. https://ntfy.sh/<topic>; required for ntfy
 # NOTIFY_LEVELS: comma-separated WARN/ERROR; email defaults to ERROR only
 #
 # OpenSearch and Dashboards are bound to 127.0.0.1 only.
@@ -83,7 +84,8 @@ services:
       OPENSEARCH_INDEX: "app-logs-*"
       NOTIFY_CHANNEL: ${NOTIFY_CHANNEL:-ntfy}
       NOTIFY_LEVELS: ${NOTIFY_LEVELS:-}
-      NTFY_URL: ${NTFY_URL:-https://ntfy.sh/obs-tool-ter-lmchau0911}
+      # Required when NOTIFY_CHANNEL=ntfy; no default topic is shipped.
+      NTFY_URL: ${NTFY_URL:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-}
@@ -91,6 +93,7 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_TO: ${SMTP_TO:-}
       SMTP_TIMEOUT: ${SMTP_TIMEOUT:-10s}
+      MAX_FUTURE_SKEW: ${MAX_FUTURE_SKEW:-2m}
       POLL_INTERVAL: ${POLL_INTERVAL:-3s}
       OVERLAP: ${OVERLAP:-10s}
       PAGE_SIZE: ${PAGE_SIZE:-100}
