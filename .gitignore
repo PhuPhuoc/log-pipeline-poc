@@ -1,11 +1,26 @@
-# Compiled binaries
+# --- Go build output ---
 target/app/target-app
 observability/consumer/consumer
+*.exe
+*.test
+*.out
+coverage.*
 
-# Local environment / credentials
+# --- Local environment / credentials ---
 .env
 .env.*
+!.env.example
 
-# OS / editor noise
-.DS_Store
+# --- Logs ---
+*.log
+
+# --- Editor / IDE ---
+.idea/
+.vscode/
 *.swp
+*.swo
+*~
+
+# --- OS noise ---
+.DS_Store
+Thumbs.db
