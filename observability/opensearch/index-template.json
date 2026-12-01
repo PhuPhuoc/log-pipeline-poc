@@ -1,0 +1,21 @@
+{
+  "index_patterns": ["app-logs-*"],
+  "priority": 200,
+  "template": {
+    "settings": {
+      "number_of_shards": 1,
+      "number_of_replicas": 0
+    },
+    "mappings": {
+      "properties": {
+        "@timestamp": { "type": "date" },
+        "time": { "type": "date" },
+        "level": { "type": "keyword" },
+        "message": { "type": "text" },
+        "log": { "type": "text" },
+        "app": { "type": "keyword" },
+        "host": { "type": "keyword" }
+      }
+    }
+  }
+}

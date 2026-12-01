@@ -1,0 +1,11 @@
+# Compiled binaries
+target/app/target-app
+observability/consumer/consumer
+
+# Local environment / credentials
+.env
+.env.*
+
+# OS / editor noise
+.DS_Store
+*.swp

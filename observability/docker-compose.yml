@@ -1,0 +1,110 @@
+# POC compose #2: OpenSearch + OpenSearch Dashboards + consumer.
+#
+# Prerequisite (once):
+#   docker network create obs-net
+#
+# Host requirement:
+#   vm.max_map_count >= 262144   (this host: 1048576)
+#
+# The Go consumer polls app-logs-* and publishes to the configured channel.
+# NOTIFY_CHANNEL: ntfy (default) or email
+# NOTIFY_LEVELS: comma-separated WARN/ERROR; email defaults to ERROR only
+#
+# OpenSearch and Dashboards are bound to 127.0.0.1 only.
+# POC ONLY: security plugin is disabled; no TLS, no authentication.
+# Real deployments must enable both.
+#
+# `make up` starts OpenSearch and Dashboards, applies the index template, and
+# creates the `app-logs-*` index pattern in Dashboards.
+#
+# Reset everything (including OpenSearch data and Dashboards saved objects):
+#   make clean
+
+name: obs-observability
+
+services:
+  opensearch:
+    # Pinned to match the Dashboards image; 3.10.1 has no Dashboards tag yet.
+    image: opensearchproject/opensearch:3.10.0
+    container_name: opensearch
+    environment:
+      - cluster.name=obs-poc
+      - node.name=opensearch
+      - discovery.type=single-node
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+      # POC ONLY: no TLS, no authentication.
+      - DISABLE_SECURITY_PLUGIN=true
+      - DISABLE_INSTALL_DEMO_CONFIG=true
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    ports:
+      - "127.0.0.1:9200:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - obs-net
+
+  opensearch-dashboards:
+    # Must match the OpenSearch image version. ECR Public is the official
+    # OpenSearch registry; the Docker Hub pull of this layer timed out here.
+    image: public.ecr.aws/opensearchproject/opensearch-dashboards:3.10.0
+    container_name: opensearch-dashboards
+    environment:
+      OPENSEARCH_HOSTS: '["http://opensearch:9200"]'
+      # POC ONLY: matches DISABLE_SECURITY_PLUGIN on OpenSearch.
+      DISABLE_SECURITY_DASHBOARDS_PLUGIN: "true"
+    ports:
+      - "127.0.0.1:5601:5601"
+    depends_on:
+      opensearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5601/api/status >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - obs-net
+
+  consumer:
+    build:
+      context: ./consumer
+    image: obs-poc/consumer:dev
+    container_name: consumer
+    environment:
+      OPENSEARCH_URL: http://opensearch:9200
+      OPENSEARCH_INDEX: "app-logs-*"
+      NOTIFY_CHANNEL: ${NOTIFY_CHANNEL:-ntfy}
+      NOTIFY_LEVELS: ${NOTIFY_LEVELS:-}
+      NTFY_URL: ${NTFY_URL:-https://ntfy.sh/obs-tool-ter-lmchau0911}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TO: ${SMTP_TO:-}
+      SMTP_TIMEOUT: ${SMTP_TIMEOUT:-10s}
+      POLL_INTERVAL: ${POLL_INTERVAL:-3s}
+      OVERLAP: ${OVERLAP:-10s}
+      PAGE_SIZE: ${PAGE_SIZE:-100}
+      HTTP_TIMEOUT: ${HTTP_TIMEOUT:-10s}
+    depends_on:
+      opensearch:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - obs-net
+
+volumes:
+  opensearch-data:
+
+networks:
+  obs-net:
+    external: true

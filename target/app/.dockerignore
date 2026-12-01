@@ -1,0 +1,4 @@
+app.log
+*.log
+target-app
+.git

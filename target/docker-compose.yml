@@ -1,0 +1,65 @@
+# POC compose #1: target app + Fluent Bit sidecar.
+#
+# Prerequisite (once):
+#   docker network create obs-net
+#
+# The target app logs to stdout only (`docker logs target-app`).
+# Docker's json-file driver writes that stdout to a Docker-managed file; there
+# is no app log folder or shared app log volume.
+#
+# Fluent Bit tails the target container's Docker json log. The path contains the
+# container ID, so use `make up` instead of starting Compose directly:
+#   make up
+#   docker logs -f fluent-bit
+#
+# Fluent Bit's tail DB lives in fluent-bit-data. This is sidecar state, not an
+# app log folder.
+#
+# Reset everything (including the Fluent Bit DB):
+#   docker compose -f target/docker-compose.yml down -v
+
+name: obs-target
+
+services:
+  target-app:
+    build:
+      context: ./app
+    image: obs-poc/target-app:dev
+    container_name: target-app
+    environment:
+      LOG_INTERVAL: ${LOG_INTERVAL:-10s}
+      WARN_INTERVAL: ${WARN_INTERVAL:-20s}
+      ERROR_INTERVAL: ${ERROR_INTERVAL:-30s}
+    # Docker-managed json log, tailed by Fluent Bit.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+
+  fluent-bit:
+    # Pinned; config in ./fluent-bit is checked against this tag.
+    image: fluent/fluent-bit:5.2.1
+    container_name: fluent-bit
+    depends_on:
+      - target-app
+    environment:
+      # Used in the tail DB path so app container recreation gets a fresh DB.
+      TARGET_CONTAINER_ID: ${TARGET_CONTAINER_ID:-unknown}
+    volumes:
+      # :z is required for the bind mounts on SELinux-enabled hosts (Fedora).
+      - ./fluent-bit:/fluent-bit/etc:ro,z
+      - fluent-bit-data:/fluent-bit/data
+      # Exactly the target container's Docker json log file.
+      - ${TARGET_LOG_FILE:-/dev/null}:/var/log/docker/target-app.log:ro,z
+    networks:
+      - obs-net
+    restart: unless-stopped
+
+volumes:
+  fluent-bit-data:
+
+networks:
+  obs-net:
+    external: true
