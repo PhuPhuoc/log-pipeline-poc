@@ -7,7 +7,7 @@
 #   vm.max_map_count >= 262144   (this host: 1048576)
 #
 # The Go consumer polls app-logs-* and publishes to the configured channel.
-# NOTIFY_CHANNEL: ntfy (default) or email
+# NOTIFY_CHANNEL: ntfy (default), email, api, or log (prints to container log)
 # NTFY_URL: full topic URL, e.g. https://ntfy.sh/<topic>; required for ntfy
 # NOTIFY_LEVELS: comma-separated WARN/ERROR; defaults to WARN,ERROR
 #
@@ -93,6 +93,9 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_TO: ${SMTP_TO:-}
       SMTP_TIMEOUT: ${SMTP_TIMEOUT:-10s}
+      NOTIFY_API_URL: ${NOTIFY_API_URL:-}
+      NOTIFY_API_TOKEN: ${NOTIFY_API_TOKEN:-}
+      NOTIFY_API_TO_PERSON_EMAIL: ${NOTIFY_API_TO_PERSON_EMAIL:-}
       MAX_FUTURE_SKEW: ${MAX_FUTURE_SKEW:-2m}
       POLL_INTERVAL: ${POLL_INTERVAL:-3s}
       OVERLAP: ${OVERLAP:-10s}

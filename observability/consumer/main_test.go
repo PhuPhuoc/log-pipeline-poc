@@ -1,12 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
+	"strings"
 	"testing"
 	"time"
 )
@@ -134,6 +137,50 @@ func TestPollContinuesAfterPermanentNotifyError(t *testing.T) {
 	for _, id := range []string{"1", "2"} {
 		if _, ok := state.seen[id]; !ok {
 			t.Fatalf("hit %s was not marked seen", id)
+		}
+	}
+}
+
+func TestLogChannelNeedsNoExternalService(t *testing.T) {
+	t.Setenv("NOTIFY_CHANNEL", "log")
+	t.Setenv("NTFY_URL", "")
+	t.Setenv("SMTP_HOST", "")
+	t.Setenv("SMTP_FROM", "")
+	t.Setenv("SMTP_TO", "")
+
+	cfg, err := loadConfig()
+	if err != nil {
+		t.Fatalf("loadConfig() with NOTIFY_CHANNEL=log: %v", err)
+	}
+
+	sink, err := newNotifier(cfg, http.DefaultClient)
+	if err != nil {
+		t.Fatalf("newNotifier() with NOTIFY_CHANNEL=log: %v", err)
+	}
+	if got := sink.Name(); got != "log" {
+		t.Fatalf("notifier name = %q, want %q", got, "log")
+	}
+}
+
+func TestLogNotifierWritesToLog(t *testing.T) {
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(prev)
+
+	note := notificationFor(logDocument{
+		Level:     "ERROR",
+		Message:   "workflow failed",
+		Timestamp: "2026-12-02T00:00:00Z",
+	})
+	if err := newLogNotifier().Notify(context.Background(), note); err != nil {
+		t.Fatalf("Notify() error: %v", err)
+	}
+
+	out := buf.String()
+	for _, want := range []string{"ERROR", "workflow failed"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("log output %q does not contain %q", out, want)
 		}
 	}
 }

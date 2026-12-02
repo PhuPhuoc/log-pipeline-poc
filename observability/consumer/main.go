@@ -27,6 +27,9 @@ type config struct {
 	smtpFrom        string
 	smtpTo          []string
 	smtpTimeout     time.Duration
+	apiURL          string
+	apiToken        string
+	apiToEmail      string
 	maxFutureSkew   time.Duration
 	pollInterval    time.Duration
 	overlap         time.Duration
@@ -66,6 +69,9 @@ func loadConfig() (config, error) {
 		smtpFrom:        strings.TrimSpace(os.Getenv("SMTP_FROM")),
 		smtpTo:          splitList(os.Getenv("SMTP_TO")),
 		smtpTimeout:     10 * time.Second,
+		apiURL:          strings.TrimSpace(os.Getenv("NOTIFY_API_URL")),
+		apiToken:        strings.TrimSpace(os.Getenv("NOTIFY_API_TOKEN")),
+		apiToEmail:      strings.TrimSpace(os.Getenv("NOTIFY_API_TO_PERSON_EMAIL")),
 		maxFutureSkew:   2 * time.Minute,
 		pollInterval:    3 * time.Second,
 		overlap:         10 * time.Second,
@@ -130,8 +136,20 @@ func loadConfig() (config, error) {
 		if len(cfg.smtpTo) == 0 {
 			return cfg, errors.New("SMTP_TO must not be empty when NOTIFY_CHANNEL=email")
 		}
+	case "api":
+		if cfg.apiURL == "" {
+			return cfg, errors.New("NOTIFY_API_URL must not be empty when NOTIFY_CHANNEL=api")
+		}
+		if cfg.apiToken == "" {
+			return cfg, errors.New("NOTIFY_API_TOKEN must not be empty when NOTIFY_CHANNEL=api")
+		}
+		if cfg.apiToEmail == "" {
+			return cfg, errors.New("NOTIFY_API_TO_PERSON_EMAIL must not be empty when NOTIFY_CHANNEL=api")
+		}
+	case "log":
+		// No external transport: alerts go to the consumer's container log.
 	default:
-		return cfg, fmt.Errorf("NOTIFY_CHANNEL must be ntfy or email")
+		return cfg, fmt.Errorf("NOTIFY_CHANNEL must be ntfy, email, api, or log")
 	}
 
 	return cfg, nil
@@ -174,13 +192,18 @@ func run(ctx context.Context, cfg config) error {
 }
 
 // newNotifier selects the outbound channel. Add another provider here when
-// the consumer needs to deliver to something other than ntfy or email.
+// the consumer needs to deliver to something other than ntfy, email, api,
+// or log.
 func newNotifier(cfg config, client *http.Client) (notifier, error) {
 	switch cfg.notifyChannel {
 	case "ntfy":
 		return newNtfyNotifier(cfg.ntfyURL, client), nil
 	case "email":
 		return newEmailNotifier(cfg), nil
+	case "api":
+		return newAPINotifier(cfg.apiURL, cfg.apiToken, cfg.apiToEmail, client), nil
+	case "log":
+		return newLogNotifier(), nil
 	default:
 		return nil, fmt.Errorf("unsupported NOTIFY_CHANNEL %q", cfg.notifyChannel)
 	}

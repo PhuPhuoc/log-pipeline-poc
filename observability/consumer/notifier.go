@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 )
 
 // permanentError marks a delivery failure that retrying cannot fix, such as a
@@ -30,6 +31,19 @@ func isPermanent(err error) bool {
 type notifier interface {
 	Notify(ctx context.Context, note notification) error
 	Name() string
+}
+
+// logNotifier writes the formatted alert to the consumer's own output, so the
+// container log is the delivery channel. It needs no external service.
+type logNotifier struct{}
+
+func newLogNotifier() *logNotifier { return &logNotifier{} }
+
+func (n *logNotifier) Name() string { return "log" }
+
+func (n *logNotifier) Notify(_ context.Context, note notification) error {
+	log.Printf("consumer: notification: %s\n%s", note.Title, note.Body)
+	return nil
 }
 
 // sendNotification formats a log document and hands it to the configured
