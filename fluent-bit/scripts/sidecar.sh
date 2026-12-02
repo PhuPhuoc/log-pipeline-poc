@@ -96,14 +96,33 @@ run_sidecar() {
     echo "Press Ctrl-C to stop."
     echo
 
+    # Probe the endpoint Fluent Bit actually writes to. The compose service name
+    # `opensearch` only resolves inside obs-net, so the host-side probe falls
+    # back to the published loopback port for that name.
+    probe_host=$opensearch_host
+    case "$probe_host" in
+        opensearch|localhost|127.0.0.1) probe_host=127.0.0.1 ;;
+    esac
+    probe_url="http://${probe_host}:${opensearch_port}/"
+
     if command -v curl >/dev/null 2>&1; then
-        if curl -fsS --max-time 3 "http://127.0.0.1:${opensearch_port}/" >/dev/null 2>&1; then
-            echo "OpenSearch:         reachable from host at http://127.0.0.1:${opensearch_port}"
+        if [ "$probe_host" != "$opensearch_host" ]; then
+            echo "OpenSearch probe:   $probe_url (host-side; container uses http://${opensearch_host}:${opensearch_port})"
         else
-            echo "OpenSearch:         NOT reachable from host at http://127.0.0.1:${opensearch_port} (continuing; check port/network)" >&2
+            echo "OpenSearch probe:   $probe_url (host-side)"
+        fi
+        resolved=$(getent hosts "$opensearch_host" 2>/dev/null | awk 'NR==1 {print $1}') || true
+        if [ -n "$resolved" ]; then
+            echo "OpenSearch DNS:     $opensearch_host -> $resolved"
+        fi
+        code=$(curl -sS -o /dev/null --max-time 3 -w '%{http_code}' "$probe_url" 2>/dev/null) || true
+        if [ -n "$code" ] && [ "$code" != "000" ]; then
+            echo "OpenSearch:         reachable from host at $probe_url (HTTP $code)"
+        else
+            echo "OpenSearch:         NOT reachable from host at $probe_url (continuing; check DNS, port, firewall, TLS)" >&2
         fi
     else
-        echo "OpenSearch:         curl not found; skip host probe" >&2
+        echo "OpenSearch:         curl not found; skipped probe of $probe_url" >&2
     fi
     echo
 
