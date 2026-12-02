@@ -74,7 +74,7 @@ func loadConfig() (config, error) {
 	}
 
 	var err error
-	if cfg.notifyLevels, err = levelsEnv("NOTIFY_LEVELS", defaultNotifyLevels(cfg.notifyChannel)); err != nil {
+	if cfg.notifyLevels, err = levelsEnv("NOTIFY_LEVELS", defaultNotifyLevels()); err != nil {
 		return cfg, err
 	}
 	if cfg.pollInterval, err = durationEnv("POLL_INTERVAL", cfg.pollInterval); err != nil {
@@ -187,8 +187,9 @@ func newNotifier(cfg config, client *http.Client) (notifier, error) {
 }
 
 func poll(ctx context.Context, client *http.Client, cfg config, state *consumerState, sink notifier) error {
+	now := time.Now().UTC()
 	lower := state.watermark.Add(-cfg.overlap)
-	upper := time.Now().UTC().Add(cfg.maxFutureSkew)
+	upper := now.Add(cfg.maxFutureSkew)
 	var searchAfter []any
 
 	for {
@@ -204,6 +205,7 @@ func poll(ctx context.Context, client *http.Client, cfg config, state *consumerS
 			if _, ok := state.seen[hit.ID]; ok {
 				continue
 			}
+			logReceived(hit)
 
 			ts, err := time.Parse(time.RFC3339Nano, hit.Source.Timestamp)
 			if err != nil {
@@ -212,15 +214,17 @@ func poll(ctx context.Context, client *http.Client, cfg config, state *consumerS
 			}
 
 			if err := sendNotification(ctx, sink, hit.Source); err != nil {
-				return fmt.Errorf("notify %s: %w", hit.ID, err)
+				if !isPermanent(err) {
+					return fmt.Errorf("notify %s: %w", hit.ID, err)
+				}
+				log.Printf("consumer: drop %s: permanent notify error: %v", hit.ID, err)
+			} else {
+				log.Printf("consumer: notified %s %s: %s",
+					hit.Source.Level, ts.Format(time.RFC3339), briefMessage(hit.Source.Message))
 			}
 
 			state.seen[hit.ID] = ts
-			if ts.After(state.watermark) {
-				state.watermark = ts
-			}
-			log.Printf("consumer: notified %s %s: %s",
-				hit.Source.Level, ts.Format(time.RFC3339), briefMessage(hit.Source.Message))
+			state.watermark = nextWatermark(state.watermark, ts, now)
 		}
 
 		cutoff := state.watermark.Add(-cfg.overlap)
@@ -242,10 +246,47 @@ func poll(ctx context.Context, client *http.Client, cfg config, state *consumerS
 	}
 }
 
-func defaultNotifyLevels(channel string) []string {
-	if channel == "email" {
-		return []string{"ERROR"}
+// logReceived prints every new document the poller gets from OpenSearch, even
+// when its notification later fails. The full raw log is kept because the
+// message is usually only the first line of a multiline record.
+func logReceived(hit searchHit) {
+	doc := hit.Source
+	level := strings.ToUpper(strings.TrimSpace(doc.Level))
+	if level == "" {
+		level = "LOG"
 	}
+	log.Printf("consumer: received %s id=%s @%s app=%s host=%s workflowId=%s runId=%s",
+		level, hit.ID, logValue(doc.Timestamp), logValue(doc.App), logValue(doc.Host),
+		logValue(doc.WorkflowID), logValue(doc.RunID))
+
+	if raw := strings.TrimSpace(doc.Log); raw != "" {
+		log.Printf("consumer: record %s:\n%s", hit.ID, raw)
+	} else if message := strings.TrimSpace(doc.Message); message != "" {
+		log.Printf("consumer: message %s: %s", hit.ID, message)
+	}
+}
+
+func logValue(value string) string {
+	if value = strings.TrimSpace(value); value != "" {
+		return value
+	}
+	return "-"
+}
+
+// nextWatermark advances the watermark to ts, but never beyond now. A
+// document with a future @timestamp (clock skew) may be notified, but it must
+// not move the watermark past real time or normal logs would be skipped.
+func nextWatermark(current, ts, now time.Time) time.Time {
+	if ts.After(now) {
+		ts = now
+	}
+	if ts.After(current) {
+		return ts
+	}
+	return current
+}
+
+func defaultNotifyLevels() []string {
 	return []string{"WARN", "ERROR"}
 }
 

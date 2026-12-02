@@ -24,7 +24,7 @@ func (n *ntfyNotifier) Name() string {
 func (n *ntfyNotifier) Notify(ctx context.Context, note notification) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, n.url, strings.NewReader(note.Body))
 	if err != nil {
-		return fmt.Errorf("create ntfy request: %w", err)
+		return permanentErrorf("create ntfy request: %w", err)
 	}
 	req.Header.Set("Content-Type", "text/plain; charset=utf-8")
 	req.Header.Set("Markdown", "yes")
@@ -40,6 +40,11 @@ func (n *ntfyNotifier) Notify(ctx context.Context, note notification) error {
 
 	if resp.StatusCode >= 300 {
 		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+		if resp.StatusCode >= 400 && resp.StatusCode < 500 &&
+			resp.StatusCode != http.StatusRequestTimeout &&
+			resp.StatusCode != http.StatusTooManyRequests {
+			return permanentErrorf("publish: %s: %s", resp.Status, strings.TrimSpace(string(msg)))
+		}
 		return fmt.Errorf("publish: %s: %s", resp.Status, strings.TrimSpace(string(msg)))
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))

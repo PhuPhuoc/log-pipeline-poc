@@ -9,7 +9,7 @@
 # The Go consumer polls app-logs-* and publishes to the configured channel.
 # NOTIFY_CHANNEL: ntfy (default) or email
 # NTFY_URL: full topic URL, e.g. https://ntfy.sh/<topic>; required for ntfy
-# NOTIFY_LEVELS: comma-separated WARN/ERROR; email defaults to ERROR only
+# NOTIFY_LEVELS: comma-separated WARN/ERROR; defaults to WARN,ERROR
 #
 # OpenSearch and Dashboards are bound to 127.0.0.1 only.
 # POC ONLY: security plugin is disabled; no TLS, no authentication.

@@ -10,6 +10,21 @@ type notification struct {
 	Body     string
 	Priority string
 	Tags     string
+
+	// Structured fields used by the HTML email template. They are populated
+	// from the same document as Body so transports do not re-parse Markdown.
+	Level        string
+	Summary      string
+	Message      string
+	App          string
+	Host         string
+	WorkflowID   string
+	RunID        string
+	TaskQueue    string
+	WorkflowType string
+	Cause        string
+	Time         string
+	Log          string
 }
 
 func notificationFor(doc logDocument) notification {
@@ -53,10 +68,22 @@ func notificationFor(doc logDocument) notification {
 	addField(&body, "Time", doc.Timestamp)
 
 	return notification{
-		Title:    fmt.Sprintf("[%s] %s", level, truncateRunes(summary, 100)),
-		Body:     strings.TrimSpace(body.String()),
-		Priority: priority,
-		Tags:     tags,
+		Title:        fmt.Sprintf("[%s] %s", level, truncateRunes(summary, 100)),
+		Body:         strings.TrimSpace(body.String()),
+		Priority:     priority,
+		Tags:         tags,
+		Level:        level,
+		Summary:      summary,
+		Message:      doc.Message,
+		App:          app,
+		Host:         doc.Host,
+		WorkflowID:   doc.WorkflowID,
+		RunID:        runID,
+		TaskQueue:    doc.TaskQueue,
+		WorkflowType: doc.WorkflowType,
+		Cause:        cause,
+		Time:         doc.Timestamp,
+		Log:          doc.Log,
 	}
 }
 
