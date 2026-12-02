@@ -37,7 +37,7 @@ function extract(tag, timestamp, record)
     local modified = false
     local fields = {
         workflowId = "workflowId",
-        runId = "runId",
+        runId = "workflowRunId",
         taskQueue = "taskQueue",
         workflowType = "workflowType",
     }
@@ -53,7 +53,7 @@ function extract(tag, timestamp, record)
     end
 
     if record["cause"] == nil then
-        local cause = log:match("%[cause%]:%s*Error:%s*([^\n]+)")
+        local cause = log:match("error:%s*Error:%s*([^\n]+)")
         if cause then
             cause = trim(cause)
             if cause ~= "" then

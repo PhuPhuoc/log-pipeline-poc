@@ -84,7 +84,7 @@ func (g *generator) infoMultiLine(now time.Time) string {
 
 // failure emits the real POC log shape: a JS util.inspect-style object, not
 // JSON. Fluent Bit's multiline parser groups the block; extract.lua pulls the
-// workflow fields and the first [cause] line.
+// workflow fields and the first error line.
 func (g *generator) failure(now time.Time, level string) string {
 	wf := g.nextWorkflow()
 
@@ -93,18 +93,16 @@ func (g *generator) failure(now time.Time, level string) string {
   taskQueue: '%s',
   namespace: 'default',
   workflowId: 'demo-jobexec-%d-%s',
-  runId: '%s',
+  workflowRunId: '%s',
   workflowType: '%s',
-  error: [Error: Activity task failed] {
-    [cause]: Error: %s
-        at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
-        at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17) {
-      [cause]: undefined
-    }
-  }
+  error: Error: %s
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+},
+durationMs: %d
 }
 `, timestamp(now), level, wf.queue, g.rnd.IntN(1_000_000_000), g.uuid(),
-		g.uuid(), wf.workflowType, wf.cause)
+		g.uuid(), wf.workflowType, wf.cause, g.rnd.IntN(900)+100)
 }
 
 func (g *generator) nextWorkflow() workflow {

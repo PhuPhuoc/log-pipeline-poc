@@ -202,15 +202,21 @@ App ghi các record kiểu:
 
 ```text
 2026-12-02T04:20:00.123Z [WARN] Workflow failed {
+  sdkComponent: 'worker',
+  taskQueue: 'demo-email-queue',
+  namespace: 'default',
   workflowId: 'demo-jobexec-...',
-  runId: '...',
-  workflowType: 'demoJobExecWorkflow',
-  error: [Error: Activity task failed] {
-    [cause]: Error: getaddrinfo ENOTFOUND service.example.internal
-    ...
-  }
+  workflowRunId: '...',
+  workflowType: 'demoEmailWorkflow',
+  error: Error: getaddrinfo ENOTFOUND service.example.internal
+    at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+    at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17)
+},
+durationMs: 427
 }
 ```
+
+`INFO` ghi ra `stdout`, `WARN`/`ERROR` ghi ra `stderr` (giống `console.log` và `console.warn`/`console.error`); sidecar đọc cả hai stream.
 
 ### Bước 4 — Start Fluent Bit sidecar
 
@@ -386,6 +392,6 @@ Làm `fluent-bit clean` **trước** `make -C target down`, vì script cần con
 - Image được pin: OpenSearch `3.10.0`, Dashboards `3.10.0`, Fluent Bit `5.2.1`.
 - Consumer khởi tạo watermark tại thời điểm start, nên không replay toàn bộ lịch sử; chỉ có thể xử lý document trong cửa sổ `OVERLAP` quanh lúc start. Đây là chủ đích của POC.
 - `OVERLAP` giúp tránh sót document ở biên thời gian; consumer dedupe bằng `_id`.
-- Sidecar chỉ đọc stdout của app, không đọc stderr.
-- Log multiline phải bắt đầu bằng timestamp RFC3339 hoặc `[LEVEL]`; các dòng continuation phải thụt lề hoặc bắt đầu bằng `}` ở cột 0.
+- Sidecar đọc cả `stdout` và `stderr` của app, rồi tách hai stream sang hai tag riêng trước khi gom multiline: Docker `json-file` ghi mỗi dòng thành một entry, nên một record ở stream còn lại ghi cùng lúc có thể chen vào giữa block.
+- Log multiline phải bắt đầu bằng timestamp RFC3339 hoặc `[LEVEL]`; các dòng continuation phải thụt lề, bắt đầu bằng `}` ở cột 0, hoặc là dòng `key:` ở cột 0 (ví dụ `durationMs: 427`).
 - Index template nằm tại `observability/opensearch/index-template.json`.

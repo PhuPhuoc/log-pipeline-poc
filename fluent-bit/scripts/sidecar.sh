@@ -87,7 +87,7 @@ run_sidecar() {
 
     echo "Fluent Bit sidecar: $name"
     echo "Target container:   $CONTAINER_ID ($short)"
-    echo "Input:              tail $logdir/*-json.log (Docker json-file, stdout only)"
+    echo "Input:              tail $logdir/*-json.log (Docker json-file, stdout+stderr)"
     echo "Output:             opensearch $opensearch_host:$opensearch_port index $index-*"
     echo "Prefix:             $PREFIX (literal, case-insensitive)"
     echo "Print records:      $print_records"

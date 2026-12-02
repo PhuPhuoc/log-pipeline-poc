@@ -79,9 +79,9 @@ func run(ctx context.Context, cfg config) error {
 	defer warnTicker.Stop()
 	defer errorTicker.Stop()
 
-	write := func(record string) error {
-		if _, err := os.Stdout.WriteString(record); err != nil {
-			return fmt.Errorf("write stdout: %w", err)
+	write := func(w *os.File, record string) error {
+		if _, err := w.WriteString(record); err != nil {
+			return fmt.Errorf("write log: %w", err)
 		}
 		return nil
 	}
@@ -91,15 +91,15 @@ func run(ctx context.Context, cfg config) error {
 		case <-ctx.Done():
 			return nil
 		case <-infoTicker.C:
-			if err := write(gen.info(time.Now())); err != nil {
+			if err := write(os.Stdout, gen.info(time.Now())); err != nil {
 				return err
 			}
 		case <-warnTicker.C:
-			if err := write(gen.warning(time.Now())); err != nil {
+			if err := write(os.Stderr, gen.warning(time.Now())); err != nil {
 				return err
 			}
 		case <-errorTicker.C:
-			if err := write(gen.error(time.Now())); err != nil {
+			if err := write(os.Stderr, gen.error(time.Now())); err != nil {
 				return err
 			}
 		}
