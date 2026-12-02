@@ -33,8 +33,8 @@ func main() {
 func loadConfig() (config, error) {
 	cfg := config{
 		infoInterval:  10 * time.Second,
-		warnInterval:  20 * time.Second,
-		errorInterval: 30 * time.Second,
+		warnInterval:  30 * time.Second,
+		errorInterval: 50 * time.Second,
 	}
 
 	var err error

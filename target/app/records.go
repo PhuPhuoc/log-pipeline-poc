@@ -10,18 +10,42 @@ const timestampLayout = "2006-01-02T15:04:05.000Z"
 
 type scenario struct {
 	server string
-	envVar string
 }
 
 var scenarios = []scenario{
-	{server: "ABC", envVar: "DATABASE_URL"},
-	{server: "Payment", envVar: "STRIPE_API_KEY"},
-	{server: "Email", envVar: "SMTP_HOST"},
+	{server: "ABC"},
+	{server: "Payment"},
+	{server: "Email"},
+}
+
+type workflow struct {
+	queue        string
+	workflowType string
+	cause        string
+}
+
+// Fake workflow values for the POC. Do not use real queue names, hosts, or IDs.
+var workflows = []workflow{
+	{
+		queue:        "demo-schedule-queue-staging",
+		workflowType: "demoJobExecWorkflow",
+		cause:        "getaddrinfo ENOTFOUND service.example.internal",
+	},
+	{
+		queue:        "demo-payment-queue",
+		workflowType: "demoPaymentWorkflow",
+		cause:        "connect ECONNREFUSED 127.0.0.1:5432",
+	},
+	{
+		queue:        "demo-email-queue",
+		workflowType: "demoEmailWorkflow",
+		cause:        "ETIMEDOUT",
+	},
 }
 
 type generator struct {
 	rnd         *rand.Rand
-	scenarioIdx int
+	workflowIdx int
 }
 
 func newGenerator() *generator {
@@ -58,22 +82,35 @@ func (g *generator) infoMultiLine(now time.Time) string {
 		timestamp(now), s.server, g.uuid(), g.rnd.IntN(200)+5)
 }
 
+// failure emits the real POC log shape: a JS util.inspect-style object, not
+// JSON. Fluent Bit's multiline parser groups the block; extract.lua pulls the
+// workflow fields and the first [cause] line.
 func (g *generator) failure(now time.Time, level string) string {
-	s := g.nextScenario()
+	wf := g.nextWorkflow()
 
-	verb := "warning"
-	if level == "ERROR" {
-		verb = "failed"
-	}
-
-	return fmt.Sprintf("%s [%s] Server %s %s: missing environment variable %s\n  run-id: %s\n  raw error: Error: %s is not set\n",
-		timestamp(now), level, s.server, verb, s.envVar, g.uuid(), s.envVar)
+	return fmt.Sprintf(`%s [%s] Workflow failed {
+  sdkComponent: 'worker',
+  taskQueue: '%s',
+  namespace: 'default',
+  workflowId: 'demo-jobexec-%d-%s',
+  runId: '%s',
+  workflowType: '%s',
+  error: [Error: Activity task failed] {
+    [cause]: Error: %s
+        at GetAddrInfoReqWrap.onlookupall [as oncomplete] (node:dns:122:26)
+        at GetAddrInfoReqWrap.callbackTrampoline (node:internal/async_hooks:130:17) {
+      [cause]: undefined
+    }
+  }
+}
+`, timestamp(now), level, wf.queue, g.rnd.IntN(1_000_000_000), g.uuid(),
+		g.uuid(), wf.workflowType, wf.cause)
 }
 
-func (g *generator) nextScenario() scenario {
-	s := scenarios[g.scenarioIdx%len(scenarios)]
-	g.scenarioIdx++
-	return s
+func (g *generator) nextWorkflow() workflow {
+	wf := workflows[g.workflowIdx%len(workflows)]
+	g.workflowIdx++
+	return wf
 }
 
 func (g *generator) randomScenario() scenario {

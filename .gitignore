@@ -11,6 +11,9 @@ coverage.*
 .env.*
 !.env.example
 
+# --- Fluent Bit sidecar runtime ---
+fluent-bit/data/
+
 # --- Logs ---
 *.log
 

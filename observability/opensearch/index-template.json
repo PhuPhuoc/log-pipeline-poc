@@ -14,7 +14,12 @@
         "message": { "type": "text" },
         "log": { "type": "text" },
         "app": { "type": "keyword" },
-        "host": { "type": "keyword" }
+        "host": { "type": "keyword" },
+        "workflowId": { "type": "keyword" },
+        "runId": { "type": "keyword" },
+        "taskQueue": { "type": "keyword" },
+        "workflowType": { "type": "keyword" },
+        "cause": { "type": "text" }
       }
     }
   }
