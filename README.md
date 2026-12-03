@@ -226,7 +226,13 @@ Terminal 3:
 make -C fluent-bit run CONTAINER_ID=target-app PREFIX='Workflow failed'
 ```
 
-Sidecar chạy foreground; `Ctrl-C` để dừng.
+Sidecar chạy foreground; `Ctrl-C` để dừng. Nếu muốn chạy nền và trả lại terminal:
+
+```bash
+make -C fluent-bit run CONTAINER_ID=target-app PREFIX='Workflow failed' DETACH=true
+make -C fluent-bit logs CONTAINER_ID=target-app   # follow log, Ctrl-C chỉ ngừng follow
+make -C fluent-bit stop CONTAINER_ID=target-app   # dừng + xóa container sidecar
+```
 
 - `CONTAINER_ID` là tên hoặc ID container target. Ở đây là `target-app`.
 - `PREFIX` là chuỗi literal, **case-insensitive**, khớp ở bất kỳ đâu trong record. `Workflow failed` khớp cả WARN và ERROR.
@@ -234,7 +240,7 @@ Sidecar chạy foreground; `Ctrl-C` để dừng.
 - `PRINT_RECORDS=true` (mặc định) in mỗi record đã gom ra terminal.
 - Mặc định sidecar chỉ đọc log **mới** (`READ_FROM_HEAD=false`).
 
-Khi sidecar chạy, bạn sẽ thấy:
+Khi sidecar chạy (foreground hoặc `make logs`), bạn sẽ thấy:
 
 ```text
 [collected] 2026-12-02T04:20:00.123Z [WARN] Workflow failed { ... } app=target-app host=... workflowId=...
@@ -337,10 +343,14 @@ make -C target down                 # stop target-app
 
 ```bash
 make -C fluent-bit run CONTAINER_ID=target-app PREFIX='Workflow failed'
+make -C fluent-bit run CONTAINER_ID=target-app PREFIX='Workflow failed' DETACH=true
+make -C fluent-bit logs CONTAINER_ID=target-app
 make -C fluent-bit stop CONTAINER_ID=target-app
 make -C fluent-bit clean CONTAINER_ID=target-app
 ```
 
+`run` mặc định foreground (`Ctrl-C` để dừng). `DETACH=true` chạy nền và trả lại
+terminal; `logs` follow log của container sidecar (Ctrl-C chỉ ngừng follow).
 `clean` dừng sidecar và xóa tail DB trong `fluent-bit/data/`.
 
 Nếu sửa code consumer và cần rebuild image:
@@ -358,7 +368,9 @@ docker compose -f observability/docker-compose.yml up -d --build consumer
 Thứ tự nên làm:
 
 ```bash
-# Terminal sidecar: Ctrl-C
+# Sidecar foreground: Ctrl-C
+# Sidecar nền (DETACH=true):
+make -C fluent-bit stop CONTAINER_ID=target-app
 make -C fluent-bit clean CONTAINER_ID=target-app  # nếu muốn xóa tail DB
 make -C target down
 make -C observability down                       # giữ data OpenSearch

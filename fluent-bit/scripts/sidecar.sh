@@ -14,14 +14,19 @@ host_name=${HOST_NAME:-$(hostname)}
 read_from_head=${READ_FROM_HEAD:-false}
 print_records=${PRINT_RECORDS:-true}
 fresh_tail=${FRESH_TAIL:-false}
+detach=${DETACH:-false}
 
 usage() {
     cat >&2 <<'EOF'
 usage:
   make run   CONTAINER_ID=<id-or-name> PREFIX='[warning] test failed'
-             [PRINT_RECORDS=false] [FRESH_TAIL=true]
+             [PRINT_RECORDS=false] [FRESH_TAIL=true] [DETACH=true]
+  make logs  CONTAINER_ID=<id-or-name>
   make stop  CONTAINER_ID=<id-or-name>
   make clean CONTAINER_ID=<id-or-name>
+
+DETACH=true starts the sidecar with docker run -d and returns; follow its
+output with make logs, stop it with make stop.
 EOF
     exit 2
 }
@@ -70,6 +75,10 @@ run_sidecar() {
         true|false) ;;
         *) die "FRESH_TAIL must be true or false" ;;
     esac
+    case "$detach" in
+        true|false) ;;
+        *) die "DETACH must be true or false" ;;
+    esac
 
     inspect_target
     require_running_target
@@ -93,7 +102,6 @@ run_sidecar() {
     echo "Print records:      $print_records"
     echo "Fresh tail:         $fresh_tail"
     echo "Tail data:          $data_dir"
-    echo "Press Ctrl-C to stop."
     echo
 
     # Probe the endpoint Fluent Bit actually writes to. The compose service name
@@ -126,21 +134,51 @@ run_sidecar() {
     fi
     echo
 
-    exec docker run --rm --name "$name" \
-        --network "$network" \
-        -e TARGET_CONTAINER_ID="$short" \
-        -e LOG_PREFIX="$PREFIX" \
-        -e OPENSEARCH_HOST="$opensearch_host" \
-        -e OPENSEARCH_PORT="$opensearch_port" \
-        -e INDEX="$index" \
-        -e APP_NAME="$app_name" \
-        -e HOST_NAME="$host_name" \
-        -e READ_FROM_HEAD="$read_from_head" \
-        -e PRINT_RECORDS="$print_records" \
-        -v "$self_dir/conf:/fluent-bit/etc:ro,z" \
-        -v "$logdir:/var/log/docker:ro,z" \
-        -v "$data_dir:/fluent-bit/data:rw,z" \
+    local -a run_args=(
+        --name "$name"
+        --network "$network"
+        --log-driver json-file
+        --log-opt max-size=10m
+        --log-opt max-file=3
+        -e TARGET_CONTAINER_ID="$short"
+        -e LOG_PREFIX="$PREFIX"
+        -e OPENSEARCH_HOST="$opensearch_host"
+        -e OPENSEARCH_PORT="$opensearch_port"
+        -e INDEX="$index"
+        -e APP_NAME="$app_name"
+        -e HOST_NAME="$host_name"
+        -e READ_FROM_HEAD="$read_from_head"
+        -e PRINT_RECORDS="$print_records"
+        -v "$self_dir/conf:/fluent-bit/etc:ro,z"
+        -v "$logdir:/var/log/docker:ro,z"
+        -v "$data_dir:/fluent-bit/data:rw,z"
         "$image" -c /fluent-bit/etc/fluent-bit.conf
+    )
+
+    if [ "$detach" = true ]; then
+        # No --rm here: a sidecar that exits on its own keeps its container log
+        # readable through `make logs` until make stop/clean removes it.
+        docker run -d "${run_args[@]}" >/dev/null
+        sleep 1
+        state=$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null) || true
+        [ "$state" = "true" ] \
+            || die "sidecar exited right after start (see: make logs CONTAINER_ID=$CONTAINER_ID)"
+        echo
+        echo "Sidecar running in background: $name"
+        echo "Logs:  make logs CONTAINER_ID=$CONTAINER_ID"
+        echo "Stop:  make stop CONTAINER_ID=$CONTAINER_ID"
+    else
+        echo "Press Ctrl-C to stop."
+        echo
+        exec docker run --rm "${run_args[@]}"
+    fi
+}
+
+logs_sidecar() {
+    inspect_target
+    docker container inspect "$name" >/dev/null 2>&1 \
+        || die "no sidecar container: $name (start it with: make run CONTAINER_ID=$CONTAINER_ID DETACH=true)"
+    exec docker logs -f --tail 200 "$name"
 }
 
 stop_sidecar() {
@@ -170,6 +208,7 @@ clean_sidecar() {
 
 case "$cmd" in
     run)   run_sidecar ;;
+    logs)  logs_sidecar ;;
     stop)  stop_sidecar ;;
     clean) clean_sidecar ;;
     *)     usage ;;
