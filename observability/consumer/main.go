@@ -29,7 +29,7 @@ type config struct {
 	smtpTimeout     time.Duration
 	apiURL          string
 	apiToken        string
-	apiToEmail      string
+	apiToEmails     []string
 	maxFutureSkew   time.Duration
 	pollInterval    time.Duration
 	overlap         time.Duration
@@ -71,7 +71,7 @@ func loadConfig() (config, error) {
 		smtpTimeout:     10 * time.Second,
 		apiURL:          strings.TrimSpace(os.Getenv("NOTIFY_API_URL")),
 		apiToken:        strings.TrimSpace(os.Getenv("NOTIFY_API_TOKEN")),
-		apiToEmail:      strings.TrimSpace(os.Getenv("NOTIFY_API_TO_PERSON_EMAIL")),
+		apiToEmails:     splitList(os.Getenv("NOTIFY_API_TO_PERSON_EMAIL")),
 		maxFutureSkew:   2 * time.Minute,
 		pollInterval:    3 * time.Second,
 		overlap:         10 * time.Second,
@@ -143,7 +143,7 @@ func loadConfig() (config, error) {
 		if cfg.apiToken == "" {
 			return cfg, errors.New("NOTIFY_API_TOKEN must not be empty when NOTIFY_CHANNEL=api")
 		}
-		if cfg.apiToEmail == "" {
+		if len(cfg.apiToEmails) == 0 {
 			return cfg, errors.New("NOTIFY_API_TO_PERSON_EMAIL must not be empty when NOTIFY_CHANNEL=api")
 		}
 	case "log":
@@ -201,7 +201,7 @@ func newNotifier(cfg config, client *http.Client) (notifier, error) {
 	case "email":
 		return newEmailNotifier(cfg), nil
 	case "api":
-		return newAPINotifier(cfg.apiURL, cfg.apiToken, cfg.apiToEmail, client), nil
+		return newAPINotifier(cfg.apiURL, cfg.apiToken, cfg.apiToEmails, client), nil
 	case "log":
 		return newLogNotifier(), nil
 	default:
